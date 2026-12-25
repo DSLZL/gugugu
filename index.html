@@ -165,6 +165,52 @@
     100% { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% - 84px)) scale(1.15) rotate(6deg); opacity: 0; }
   }
 
+  .global {
+    margin: 0 0 2px;
+    font-size: .82rem;
+    font-weight: 700;
+    color: #6b6455;
+    font-variant-numeric: tabular-nums;
+  }
+  .global b { color: #1a1a1a; }
+  .global button {
+    font: inherit;
+    font-size: .78rem;
+    font-weight: 800;
+    margin-left: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 2px solid #1a1a1a;
+    background: #fff;
+    color: #1a1a1a;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .global button:focus-visible { outline: 3px solid #e23d28; outline-offset: 2px; }
+
+  .lb {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: min(86vw, 300px);
+    background: #fffdf8;
+    box-shadow: -8px 0 30px rgba(60, 40, 10, .22);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px;
+  }
+  .lb[hidden] { display: none; }
+  .lb-head { display: flex; justify-content: space-between; align-items: center; }
+  .lb-head button {
+    font: inherit; border: 0; background: none; cursor: pointer;
+    font-size: 1.1rem; font-weight: 900; padding: 4px 8px;
+  }
+  .lb-list { list-style: none; margin: 12px 0 0; padding: 0; overflow-y: auto; flex: 1; font-size: .9rem; }
+  .lb-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 2px; border-bottom: 1px dashed #e2d9c4; font-variant-numeric: tabular-nums; }
+  .lb-list li.me { color: #e23d28; font-weight: 800; }
+  .lb-list li .lb-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lb-msg { font-size: .85rem; color: #8a8272; }
+
   footer {
     padding: 8px 12px 12px;
     text-align: center;
@@ -183,6 +229,7 @@
     咕了 <b id="n">0</b> 次
     <span id="ms" aria-hidden="true"></span>
   </div>
+  <p class="global" id="global">🌍 全球共咕了 <b id="gtotal">—</b> 次 <button id="lbBtn" type="button" aria-expanded="false">排行榜</button></p>
   <button id="bird" type="button" aria-label="点我咕咕">
     <img src="assets/dove-1.webp" alt="珠颈斑鸠" draggable="false">
     <img id="puff" class="puff" src="assets/dove-2.webp" alt="" draggable="false">
@@ -197,12 +244,25 @@
 
 <div id="fx" aria-hidden="true"></div>
 
+<aside class="lb" id="lb" hidden aria-label="国家排行榜">
+  <div class="lb-head">
+    <strong>🏆 咕咕排行榜</strong>
+    <button id="lbClose" type="button" aria-label="关闭排行榜">✕</button>
+  </div>
+  <p class="lb-msg" id="lbMsg" hidden>排行榜暂时不可用</p>
+  <ol class="lb-list" id="lbList"></ol>
+</aside>
+
 <footer>
   照片: <a href="https://commons.wikimedia.org/wiki/File:Spotted_dove_(Spilopelia_chinensis)_close_profile_on_railing.jpg" target="_blank" rel="noopener">Gkm563</a> (CC0)
   · 录音: <a href="https://commons.wikimedia.org/wiki/File:%E6%96%91%E9%B4%BF%E5%92%A7%E5%8F%AB%E7%9A%84%E8%81%B2.ogg" target="_blank" rel="noopener">Ianbu, CC BY-SA 3.0, via Wikimedia Commons</a>
 </footer>
 
 <script>
+// 全球计数（Supabase）：在 Supabase 控制台建好项目、执行 supabase/schema.sql 后，
+// 把 Project URL 与 anon public key 填到下面两行；留空则只保留本地计数。
+const SUPABASE_URL = '';
+const SUPABASE_ANON_KEY = '';
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -311,6 +371,7 @@
     checkMilestone(count);
     spawn(x, y);
     play();
+    gcClick();
   }
 
   // ---- 触发：pointer 负责鼠标/触摸，keydown 负责键盘，click 兜底（读屏等）
@@ -360,7 +421,154 @@
     count = 0;
     write(KEY, '0');
     render();
+    resetGlobal();
   });
+
+  // ---- 全球计数（Supabase RPC + 同源 /cdn-cgi/trace 拿国家码）
+  const GURL = String(SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const GKEY = String(SUPABASE_ANON_KEY || '').trim();
+  const genabled = !!(GURL && GKEY);
+  const AKEY = 'gugu.acc', BKEY = 'gugu.bot', LKEY = 'gugu.loc';
+  const gtotalEl = $('#gtotal'), lbBtn = $('#lbBtn'), lb = $('#lb'), lbList = $('#lbList'), lbMsg = $('#lbMsg'), lbClose = $('#lbClose');
+  const TICK = 30000, BATCH = 800, SEQ_LIMIT = 10, RETRY_MAX = 300000;
+
+  let acc = Math.max(0, parseInt(read(AKEY, '0'), 10) || 0);   // 未上报的点击
+  let bot = read(BKEY, '0') === '1';
+  let loc = read(LKEY, '');
+  let locPending = null;
+  let seqMax = 0;                 // 连续满批次数（popcat: sequential_max_pops）
+  let reportTimer = 0, retryDelay = TICK, reporting = false, started = false;
+  let lbOpenState = false, lbTimer = 0;
+
+  function rpc(name, body) {
+    return fetch(`${GURL}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers: { 'apikey': GKEY, 'Authorization': 'Bearer ' + GKEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    }).then((r) => { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); });
+  }
+
+  function getLoc() {
+    if (loc) return Promise.resolve(loc);
+    if (locPending) return locPending;
+    locPending = fetch('/cdn-cgi/trace')
+      .then((r) => { if (!r.ok) throw new Error('trace'); return r.text(); })
+      .then((t) => {
+        const m = /^loc=(.*)$/m.exec(t);
+        loc = m && /^[A-Z]{2}$/.test(m[1].trim()) ? m[1].trim() : 'XX';
+      })
+      .catch(() => { loc = 'XX'; })
+      .then(() => { write(LKEY, loc); locPending = null; return loc; });
+    return locPending;
+  }
+
+  function setTotal(t) {
+    if (typeof t === 'number' && isFinite(t)) gtotalEl.textContent = t;
+  }
+
+  function schedule(delay) {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(tick, delay);
+  }
+
+  async function tick() {
+    reportTimer = 0;
+    if (!genabled || bot) return;
+    if (!reporting && acc > 0) {
+      reporting = true;
+      const n = Math.min(acc, BATCH);
+      acc -= n; write(AKEY, String(acc));
+      try {
+        const res = await rpc('gugu_pop', { p_pops: n, p_country: await getLoc() });
+        if (res) setTotal(Number(res.total));
+        retryDelay = TICK;
+        if (n === BATCH) {
+          seqMax++;
+          if (seqMax > SEQ_LIMIT) { bot = true; write(BKEY, '1'); reporting = false; return; }
+        } else { seqMax = 0; }
+        reporting = false;
+        schedule(acc > 0 ? 0 : TICK);
+        return;
+      } catch {
+        acc += n; write(AKEY, String(acc));   // 失败回加，不丢点击
+        reporting = false;
+        schedule(retryDelay);
+        retryDelay = Math.min(retryDelay * 2, RETRY_MAX);
+        return;
+      }
+    }
+    schedule(TICK);
+  }
+
+  function gcClick() {
+    if (!genabled || bot) return;
+    acc++; write(AKEY, String(acc));
+    if (!started) { started = true; schedule(0); }
+  }
+
+  function resetGlobal() {
+    clearTimeout(reportTimer); reportTimer = 0;
+    acc = 0; seqMax = 0; bot = false; started = false; reporting = false; retryDelay = TICK;
+    write(AKEY, '0'); write(BKEY, '0');
+  }
+
+  // 排行榜抽屉：展开立即拉取，每 5 秒刷新；收起停止
+  function fmtCountry(code) {
+    try { return new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of(code) || code; }
+    catch { return code; }
+  }
+
+  function renderLb(data) {
+    lbMsg.hidden = true;
+    lbList.textContent = '';
+    const top = Array.isArray(data.top) ? data.top : [];
+    const me = data.me && data.me.country ? data.me : null;
+    const rows = top.slice();
+    if (me && !top.some((r) => r.country === me.country)) rows.push({ country: me.country, pops: me.pops, rank: me.rank, _me: true });
+    rows.forEach((r, i) => {
+      const li = document.createElement('li');
+      const isMe = r._me || (me && r.country === me.country);
+      if (isMe) li.className = 'me';
+      const c = document.createElement('span');
+      c.className = 'lb-c';
+      c.textContent = `${isMe && r._me ? r.rank : i + 1}. ${fmtCountry(r.country)}`;
+      const p = document.createElement('span');
+      p.textContent = r.pops;
+      li.append(c, p);
+      lbList.appendChild(li);
+    });
+    if (data.total !== undefined) setTotal(Number(data.total));
+  }
+
+  async function loadLb() {
+    if (!genabled || !lbOpenState) return;
+    try {
+      const data = await rpc('gugu_leaderboard', { p_country: await getLoc() });
+      if (!lbOpenState) return;
+      renderLb(data || {});
+    } catch {
+      if (!lbOpenState) return;
+      lbMsg.hidden = false;
+      lbList.textContent = '';
+    }
+  }
+
+  function openLb(open) {
+    lbOpenState = open;
+    lb.hidden = !open;
+    lbBtn.setAttribute('aria-expanded', String(open));
+    clearInterval(lbTimer); lbTimer = 0;
+    if (open) { loadLb(); lbTimer = setInterval(loadLb, 5000); }
+  }
+
+  if (!genabled) {
+    lbBtn.hidden = true;
+    gtotalEl.textContent = '—';
+  } else {
+    lbBtn.addEventListener('click', () => openLb(!lbOpenState));
+    lbClose.addEventListener('click', () => openLb(false));
+    if (!bot && acc > 0) { started = true; schedule(0); }   // 刷新后把上次未上报的点击补上
+  }
 
   // ---- 跨标签页同步
   window.addEventListener('storage', (e) => {
