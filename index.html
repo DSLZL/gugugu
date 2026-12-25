@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f1ebdd">
+<meta name="description" content="点一下，咕一声。珠颈斑鸠咕咕咕。">
+<link rel="icon" type="image/webp" href="assets/dove-1.webp">
+<title>(0) 咕咕咕</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(circle at 50% 35%, #fdfaf2 0%, #f1ebdd 60%, #e7dfcc 100%);
+    color: #1a1a1a;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow-x: hidden;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px 8px;
+    text-align: center;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2.2rem, 8vw, 3.4rem);
+    font-weight: 900;
+    letter-spacing: .06em;
+    line-height: 1;
+  }
+  h1 em {
+    font-style: normal;
+    font-size: .36em;
+    letter-spacing: .14em;
+    background: #e23d28;
+    color: #fff;
+    padding: .28em .6em .24em;
+    border-radius: 8px;
+    vertical-align: .35em;
+    margin-left: .25em;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, .18);
+  }
+
+  .count {
+    position: relative;
+    margin: 14px 0 12px;
+    font-size: clamp(1.15rem, 4.4vw, 1.6rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .count b { color: #e23d28; font-size: 1.35em; margin: 0 .1em; }
+
+  #ms {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translateX(-50%) rotate(-5deg) scale(.6);
+    font-size: clamp(1.6rem, 6vw, 2.2rem);
+    font-weight: 900;
+    color: #e23d28;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    text-shadow: 0 2px 0 #fff, 0 0 12px #fff;
+    transition: opacity .12s, transform .12s;
+    z-index: 6;
+  }
+  #ms.show { opacity: 1; transform: translateX(-50%) rotate(-5deg) scale(1); }
+
+  #bird {
+    position: relative;
+    display: block;
+    margin: 6px 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    line-height: 0;
+    cursor: pointer;
+    border-radius: 20px;
+    touch-action: manipulation;
+  }
+  #bird:focus-visible { outline: 3px solid #e23d28; outline-offset: 6px; }
+  #bird img {
+    display: block;
+    width: min(84vw, 440px, 56vh);
+    height: auto;
+    border-radius: 20px;
+    box-shadow: 0 14px 34px rgba(60, 40, 10, .22), 0 0 0 6px #fff;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+  #bird img.puff {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  #bird img.puff.on { opacity: 1; }
+
+  .hint {
+    margin: 14px 0 0;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #8a8272;
+  }
+
+  .ctrl {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    gap: 8px;
+    z-index: 30;
+  }
+  .ctrl button {
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 800;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 2px solid #1a1a1a;
+    background: #fff;
+    color: #1a1a1a;
+    cursor: pointer;
+    touch-action: manipulation;
+    box-shadow: 0 2px 0 #1a1a1a;
+  }
+  .ctrl button:active { transform: translateY(2px); box-shadow: none; }
+  .ctrl button[aria-pressed="true"] { background: #1a1a1a; color: #fff; }
+  .ctrl button:focus-visible { outline: 3px solid #e23d28; outline-offset: 2px; }
+
+  #fx {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 40;
+  }
+  .pop {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-weight: 900;
+    color: #1a1a1a;
+    white-space: nowrap;
+    text-shadow: 0 2px 0 #fff, 0 0 10px #fff, 0 0 2px #fff;
+    animation: pop .8s cubic-bezier(.2, .7, .3, 1) forwards;
+  }
+  @keyframes pop {
+    0% { transform: translate(-50%, -50%) scale(.7); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% - 84px)) scale(1.15) rotate(6deg); opacity: 0; }
+  }
+
+  footer {
+    padding: 8px 12px 12px;
+    text-align: center;
+    font-size: .7rem;
+    color: #8a8272;
+    line-height: 1.6;
+  }
+  footer a { color: #6b6455; }
+</style>
+</head>
+<body>
+
+<main>
+  <h1>咕咕咕 <em>GUGU</em></h1>
+  <div class="count" aria-live="polite">
+    咕了 <b id="n">0</b> 次
+    <span id="ms" aria-hidden="true"></span>
+  </div>
+  <button id="bird" type="button" aria-label="点我咕咕">
+    <img src="assets/dove-1.webp" alt="珠颈斑鸠" draggable="false">
+    <img id="puff" class="puff" src="assets/dove-2.webp" alt="" draggable="false">
+  </button>
+  <p class="hint">点它 · 或者按空格</p>
+</main>
+
+<div class="ctrl">
+  <button id="mute" type="button" aria-label="静音" aria-pressed="false">🔊 声音</button>
+  <button id="reset" type="button">重置</button>
+</div>
+
+<div id="fx" aria-hidden="true"></div>
+
+<footer>
+  照片: <a href="https://commons.wikimedia.org/wiki/File:Spotted_dove_(Spilopelia_chinensis)_close_profile_on_railing.jpg" target="_blank" rel="noopener">Gkm563</a> (CC0)
+  · 录音: <a href="https://commons.wikimedia.org/wiki/File:%E6%96%91%E9%B4%BF%E5%92%A7%E5%8F%AB%E7%9A%84%E8%81%B2.ogg" target="_blank" rel="noopener">Ianbu, CC BY-SA 3.0, via Wikimedia Commons</a>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const bird = $('#bird'), puff = $('#puff'), nEl = $('#n'), ms = $('#ms');
+  const muteBtn = $('#mute'), resetBtn = $('#reset'), fx = $('#fx');
+
+  // ---- 存储：localStorage 不可用时退回内存
+  const mem = {};
+  const read = (k, d) => {
+    try { const v = localStorage.getItem(k); return v === null ? d : v; }
+    catch { return k in mem ? mem[k] : d; }
+  };
+  const write = (k, v) => {
+    mem[k] = v;
+    try { localStorage.setItem(k, v); } catch {}
+  };
+
+  const KEY = 'gugu.count', MKEY = 'gugu.muted';
+  let count = Math.max(0, parseInt(read(KEY, '0'), 10) || 0);
+  let muted = read(MKEY, '0') === '1';
+
+  // ---- 声音：Web Audio 预解码，连点可叠加；file:// 或解码失败时退回 <audio>
+  const MAX = 8;
+  let ac = null, buf = null, fbMode = false, fbPool = null, fbIdx = 0;
+  const playing = new Set();
+
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    fetch('assets/gugu.mp3')
+      .then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.arrayBuffer(); })
+      .then((ab) => ac.decodeAudioData(ab))
+      .then((b) => { buf = b; })
+      .catch(() => { fbMode = true; });
+  } catch { fbMode = true; }
+
+  function play() {
+    if (muted) return;
+    if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+    if (buf) {
+      if (playing.size >= MAX) return;
+      const s = ac.createBufferSource();
+      s.buffer = buf;
+      s.connect(ac.destination);
+      s.onended = () => playing.delete(s);
+      playing.add(s);
+      s.start();
+    } else if (fbMode) {
+      if (!fbPool) fbPool = Array.from({ length: MAX }, () => new Audio('assets/gugu.mp3'));
+      const a = fbPool[fbIdx++ % MAX];
+      try { a.currentTime = 0; } catch {}
+      const p = a.play();
+      if (p) p.catch(() => {});
+    }
+  }
+
+  function stopAll() {
+    for (const s of playing) { try { s.stop(); } catch {} }
+    playing.clear();
+    if (fbPool) for (const a of fbPool) a.pause();
+  }
+
+  function applyMute() {
+    muteBtn.setAttribute('aria-pressed', String(muted));
+    muteBtn.textContent = muted ? '🔇 静音' : '🔊 声音';
+    muteBtn.title = muted ? '点击开启声音' : '点击静音';
+    if (muted) stopAll();
+  }
+
+  // ---- 粒子
+  const WORDS = ['咕', '咕！', '咕咕', '咕咕咕'];
+  function spawn(x, y) {
+    const el = document.createElement('span');
+    el.className = 'pop';
+    el.textContent = WORDS[Math.random() * WORDS.length | 0];
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.setProperty('--dx', ((Math.random() - .5) * 70).toFixed(0) + 'px');
+    el.style.fontSize = (1.2 + Math.random() * .8).toFixed(2) + 'rem';
+    fx.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+
+  // ---- 计数与彩蛋
+  const MILESTONES = ['咕不停', '咕王', '咕到天亮', '咕咕永动机'];
+  let msTimer = 0;
+  function checkMilestone(n) {
+    let msg = '';
+    if (n === 100) msg = '就这？';
+    else if (n >= 1000 && n % 100 === 0) msg = MILESTONES[(n / 100) % MILESTONES.length];
+    if (!msg) return;
+    ms.textContent = msg;
+    ms.classList.add('show');
+    clearTimeout(msTimer);
+    msTimer = setTimeout(() => ms.classList.remove('show'), 1200);
+  }
+
+  function render() {
+    nEl.textContent = count;
+    document.title = `(${count}) 咕咕咕`;
+  }
+
+  function act(x, y) {
+    count++;
+    write(KEY, String(count));
+    render();
+    checkMilestone(count);
+    spawn(x, y);
+    play();
+  }
+
+  // ---- 触发：pointer 负责鼠标/触摸，keydown 负责键盘，click 兜底（读屏等）
+  const down = () => puff.classList.add('on');
+  const up = () => puff.classList.remove('on');
+  let lastAct = 0;
+
+  bird.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    lastAct = Date.now();
+    down();
+    act(e.clientX, e.clientY);
+  });
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+
+  const isKey = (e) => e.key === ' ' || e.key === 'Enter';
+  bird.addEventListener('keydown', (e) => {
+    if (!isKey(e)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    lastAct = Date.now();
+    const r = bird.getBoundingClientRect();
+    down();
+    act(r.left + r.width / 2, r.top + r.height / 2);
+  });
+  bird.addEventListener('keyup', (e) => { if (isKey(e)) up(); });
+
+  bird.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (Date.now() - lastAct < 500) return;
+    const r = bird.getBoundingClientRect();
+    down();
+    act(r.left + r.width / 2, r.top + r.height / 2);
+    setTimeout(up, 120);
+  });
+
+  // ---- 控件
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    write(MKEY, muted ? '1' : '0');
+    applyMute();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    if (!confirm('把「咕了 ' + count + ' 次」清零？')) return;
+    count = 0;
+    write(KEY, '0');
+    render();
+  });
+
+  // ---- 跨标签页同步
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY) {
+      count = Math.max(0, parseInt(e.newValue, 10) || 0);
+      render();
+    } else if (e.key === MKEY) {
+      muted = e.newValue === '1';
+      applyMute();
+    }
+  });
+
+  render();
+  applyMute();
+})();
+</script>
+</body>
+</html>
